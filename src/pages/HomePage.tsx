@@ -5,11 +5,9 @@ import {
   Building2,
   CalendarCheck2,
   ClipboardCheck,
-  Eye,
   FileCheck2,
   HeartHandshake,
   Home,
-  Lock,
   MessageCircleHeart,
   Microscope,
   ShieldCheck,
@@ -18,11 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
-import { CerviCareLogo } from '../components/CerviCareLogo.tsx';
+import { ANATOMY_IMAGE_URL, CerviCareHero } from '../components/CerviCareHero.tsx';
 import { FadeIn, PageWrapper } from '../components/MotionPrimitives.tsx';
 import { FaqAccordion } from '../components/FaqAccordion.tsx';
-
-const ANATOMY_IMAGE_URL = '/assets/aistudio/images_cad57782.jpg';
 
 const JOURNEY_STEPS = [
   { num: '01', title: 'Register', desc: 'Patient submits a screening request.', icon: ClipboardCheck },
@@ -36,9 +32,8 @@ const JOURNEY_STEPS = [
 ];
 
 export function HomePage() {
-  const { navigate, services, faqs, settings, testimonials } = useApp();
+  const { navigate, services, faqs, testimonials } = useApp();
   const [diagramOpen, setDiagramOpen] = useState(false);
-  const hero = settings.hero_content;
 
   useEffect(() => {
     if (!diagramOpen) return;
@@ -56,168 +51,11 @@ export function HomePage() {
 
   return (
     <PageWrapper>
-      {/* HERO SECTION */}
-      <section className="cervi-gradient-mesh relative overflow-hidden border-b border-[#102C46]/8">
-        {/* Animated Cervical Anatomy Background Layer */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          {/* Soft ambient drifting glow */}
-          <motion.div
-            animate={{ scale: [1, 1.12, 1], opacity: [0.32, 0.52, 0.32] }}
-            transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute -right-24 -top-20 h-[460px] w-[460px] rounded-full bg-[#13A89E]/20 blur-3xl"
-          />
-          <motion.div
-            animate={{ scale: [1.05, 0.96, 1.05], opacity: [0.25, 0.45, 0.25] }}
-            transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute -bottom-28 left-1/4 h-[380px] w-[380px] rounded-full bg-[#DDF5F1]/90 blur-3xl"
-          />
-
-          {/* Slowly drifting anatomical background image */}
-          <motion.img
-            src={ANATOMY_IMAGE_URL}
-            alt=""
-            referrerPolicy="no-referrer"
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{
-              opacity: 0.24,
-              scale: [1.02, 1.08, 1.02],
-              y: [0, -12, 0],
-              x: [0, 8, 0],
-            }}
-            transition={{
-              opacity: { duration: 1.1, ease: 'easeOut' },
-              scale: { duration: 18, repeat: Infinity, ease: 'easeInOut' },
-              y: { duration: 14, repeat: Infinity, ease: 'easeInOut' },
-              x: { duration: 20, repeat: Infinity, ease: 'easeInOut' },
-            }}
-            className="h-full w-full object-contain object-center mix-blend-multiply lg:object-[42%_center]"
-          />
-
-          {/* Measured directional scrim preserving WCAG AA text legibility */}
-          <div className="absolute inset-0 bg-gradient-to-r from-white/88 via-white/62 to-[#DDF5F1]/45" />
-          <div className="absolute inset-0 bg-gradient-to-b from-white/55 via-transparent to-[#F5F9FC]/90" />
-        </div>
-
-        <div className="relative z-10 mx-auto grid max-w-[1320px] items-center gap-14 px-5 py-16 lg:grid-cols-12 lg:px-8 lg:py-24">
-          {/* Left Copy */}
-          <div className="lg:col-span-6 xl:col-span-6 relative z-10">
-            {hero?.announcementText && (
-              <p className="mb-4 text-xs font-semibold tracking-[0.06em] text-[#0E877F]">
-                {hero.announcementText}
-              </p>
-            )}
-            <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#0E877F]">
-              Women&apos;s Preventive Healthcare Platform
-            </p>
-            <h1 className="mt-4 font-display text-[clamp(2.35rem,4.4vw,3.85rem)] font-bold leading-[1.08] tracking-[-0.03em] text-[#102C46]">
-              {hero?.headline || "Women's Healthcare, Reimagined Around You."}
-            </h1>
-            <p className="mt-6 max-w-xl text-[16px] leading-[1.72] text-[#233746]/85 lg:text-[17px]">
-              {hero?.subheadline ||
-                "Access professional women's healthcare services from the comfort of your home. CerviCare connects women with trained healthcare professionals, diagnostic partners and qualified doctors to make preventive care more accessible."}
-            </p>
-
-            <div className="mt-9 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => navigate('/book')}
-                className="inline-flex items-center gap-2 rounded-full bg-[#102C46] px-6.5 py-3.5 text-sm font-semibold text-white cursor-pointer shadow-[0_12px_28px_rgba(16,44,70,0.2)] transition-all hover:bg-[#13A89E] hover:-translate-y-0.5"
-              >
-                {hero?.primaryCta || 'Book a Home Screening'}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/for-doctors')}
-                className="inline-flex items-center gap-2 rounded-full border border-[#102C46]/20 bg-white/90 px-6.5 py-3.5 text-sm font-semibold text-[#102C46] cursor-pointer transition-all hover:border-[#13A89E] hover:text-[#0E877F]"
-              >
-                {hero?.secondaryCta || 'Become a Medical Partner'}
-              </button>
-            </div>
-
-            <div className="mt-9 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-t border-[#102C46]/10 pt-6 text-[13px] font-medium text-[#233746]/80">
-              <span className="inline-flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#13A89E] shrink-0" />
-                {hero?.trustStatement || 'Built Around Comfort, Confidentiality & Professional Care.'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setDiagramOpen(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E877F] hover:text-[#102C46] underline underline-offset-4 cursor-pointer whitespace-nowrap"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                View anatomy guide
-              </button>
-            </div>
-          </div>
-
-          {/* Right Editorial Brand Composition */}
-          <div className="lg:col-span-6 xl:col-span-6 relative">
-            <div className="relative mx-auto aspect-[4/3.6] max-w-[560px] rounded-[2rem] border border-[#102C46]/10 cervi-navy-mesh p-6 sm:p-8 shadow-[0_30px_70px_rgba(16,44,70,0.22)] overflow-hidden">
-              {/* Abstract concentric care rings */}
-              <svg
-                className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
-                viewBox="0 0 500 450"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle cx="250" cy="215" r="110" stroke="#5EE3D8" strokeWidth="1" />
-                <circle cx="250" cy="215" r="175" stroke="#FFFFFF" strokeWidth="0.7" strokeDasharray="4 6" />
-                <circle cx="250" cy="215" r="240" stroke="#13A89E" strokeWidth="0.8" />
-                <path d="M40 380C160 320 330 335 460 285" stroke="#5EE3D8" strokeWidth="1.2" opacity="0.6" />
-              </svg>
-
-              {/* Center Emblem Showcase */}
-              <div className="relative flex h-full flex-col items-center justify-center text-center">
-                <motion.div
-                  animate={{ y: [0, -6, 0] }}
-                  transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                  className="flex flex-col items-center"
-                >
-                  <CerviCareLogo variant="badge" size="xl" />
-                  <p className="mt-5 font-display text-lg font-semibold tracking-tight text-white/95">
-                    Your Health. Your Comfort. <span className="text-[#7FE2DA]">Our Care.</span>
-                  </p>
-                </motion.div>
-
-                {/* Bottom 3-pillar flow strip matching catalogue cover */}
-                <div className="mt-8 grid w-full grid-cols-3 gap-2.5 sm:gap-3">
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.15, duration: 0.45 }}
-                    className="cervi-glass rounded-2xl p-3 text-left text-[#102C46] shadow-lg"
-                  >
-                    <UserCheck className="h-4.5 w-4.5 text-[#13A89E]" />
-                    <p className="mt-2 text-[12px] font-bold leading-snug">Female Care</p>
-                    <p className="mt-0.5 text-[11px] text-[#233746]/70">Trained staff</p>
-                  </motion.div>
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.28, duration: 0.45 }}
-                    className="cervi-glass rounded-2xl p-3 text-left text-[#102C46] shadow-lg"
-                  >
-                    <Home className="h-4.5 w-4.5 text-[#13A89E]" />
-                    <p className="mt-2 text-[12px] font-bold leading-snug">Care at Home</p>
-                    <p className="mt-0.5 text-[11px] text-[#233746]/70">Scheduled visits</p>
-                  </motion.div>
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.4, duration: 0.45 }}
-                    className="cervi-glass rounded-2xl p-3 text-left text-[#102C46] shadow-lg"
-                  >
-                    <Lock className="h-4.5 w-4.5 text-[#13A89E]" />
-                    <p className="mt-2 text-[12px] font-bold leading-snug">Dignity First</p>
-                    <p className="mt-0.5 text-[11px] text-[#233746]/70">Private records</p>
-                  </motion.div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* DARK-MODE 3D EDITORIAL HERO SECTION */}
+      <CerviCareHero
+        onNavigate={navigate}
+        onOpenDiagram={() => setDiagramOpen(true)}
+      />
 
       {/* CORE PRINCIPLES STRIP */}
       <section className="bg-white border-b border-[#102C46]/8">

@@ -12,6 +12,14 @@
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-body: "Manrope", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-hero: "Inter", system-ui, -apple-system, sans-serif;
+  --font-hero-tight: "Inter Tight", "Inter", system-ui, -apple-system, sans-serif;
+  --color-stage: #150a05;
+  --color-stage-glow: #3a1a0c;
+  --color-warm-ink: #fbeee3;
+  --color-apricot: #f1b98a;
+  --color-cream: #f6ece2;
+  --color-cream-ink: #1d110a;
 }
 
 @layer base {
@@ -94,4 +102,34 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: #102C46;
+}
+
+.cervi-hero-stage {
+  background:
+    radial-gradient(ellipse 68% 60% at 68% 36%, rgba(193, 79, 9, 0.24) 0%, rgba(58, 26, 12, 0.22) 38%, rgba(21, 10, 5, 0) 72%),
+    radial-gradient(ellipse 52% 48% at 22% 82%, rgba(19, 168, 158, 0.1) 0%, rgba(21, 10, 5, 0) 68%),
+    linear-gradient(180deg, #1b0d07 0%, #150a05 58%, #0f0704 100%);
+}
+
+.cervi-hero-w {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+
+.cervi-hero-w > span {
+  display: inline-block;
+  will-change: transform;
+}
+
+@keyframes cervi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cervi-loader-spin {
+  animation: cervi-spin 1.25s linear infinite;
 }
