@@ -1,210 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  createBroadLigamentGeometry,
+  createOrganicSurfaceTexture,
+  createOvaryGeometry,
+  createUterusBodyGeometry,
+  createVaginalCanalGeometry,
+  createVariableRadiusTube,
+} from './uterusGeometry.ts';
 
 interface CerviCareHero3DProps {
-  imageSrc: string;
+  imageSrc?: string;
 }
-
-const RELIEF_VERTEX_SHADER = `
-  uniform sampler2D uMap;
-  uniform vec2 uTexel;
-  uniform float uTime;
-  uniform float uReveal;
-  uniform float uReliefDepth;
-
-  varying vec2 vUv;
-  varying float vHeight;
-  varying float vMask;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  varying float vCrackPulse;
-
-  float sampleTissueMask(vec2 uv) {
-    vec3 c = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb;
-    float maxC = max(c.r, max(c.g, c.b));
-    float minC = min(c.r, min(c.g, c.b));
-    float sat = maxC - minC;
-    // Isolate warm coral/pink/amber tissue from white canvas and neutral black text labels.
-    float warm = clamp((c.r - min(c.g, c.b)) * 2.1, 0.0, 1.0);
-    float notWhite = smoothstep(0.99, 0.78, minC);
-    float colored = smoothstep(0.055, 0.2, sat);
-    float tissue = colored * notWhite * smoothstep(0.08, 0.35, warm + sat * 0.6);
-
-    // Suppress far-outer label margins while preserving the full central anatomy + inset.
-    vec2 p = uv - vec2(0.5, 0.5);
-    float edgeFade = smoothstep(0.52, 0.41, length(p * vec2(1.0, 1.05)));
-    // Softly suppress the top "Cervical Cancer" title band and bottom-left logo corner.
-    float topMask = smoothstep(0.91, 0.80, uv.y);
-    float bottomLeftMask = 1.0 - smoothstep(0.32, 0.14, length((uv - vec2(0.09, 0.09)) * vec2(1.1, 1.0)));
-
-    return clamp(tissue * edgeFade * topMask * bottomLeftMask, 0.0, 1.0);
-  }
-
-  float sampleHeight(vec2 uv) {
-    vec3 c = texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb;
-    float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    float mask = sampleTissueMask(uv);
-    // Brighter pink/peach inner tissue rises higher for a plump organic 3D sculpt.
-    float contour = pow(clamp(1.0 - abs(lum - 0.62) * 1.4, 0.0, 1.0), 1.3);
-    float bulge = smoothstep(0.0, 0.6, mask) * (0.55 + 0.45 * contour);
-    return bulge * mask;
-  }
-
-  void main() {
-    vUv = uv;
-    float mask = sampleTissueMask(uv);
-    float h = sampleHeight(uv);
-
-    // Diagonal sweep creating subtle micro-lift along the glowing crack wave.
-    float diag = (uv.x * 0.72 + (1.0 - uv.y) * 0.62);
-    float waveFront = mix(-0.22, 1.42, uReveal);
-    float dist = abs(diag - waveFront);
-    float pulse = exp(-dist * dist * 46.0) * mask;
-    vCrackPulse = pulse;
-
-    // Gentle organic breathing wave across the 3D relief.
-    float breath = sin(uv.x * 6.0 + uTime * 0.65) * cos(uv.y * 5.0 - uTime * 0.48) * 0.055 * mask;
-    vec3 pos = position;
-    pos.z += h * uReliefDepth + breath + pulse * 0.14;
-
-    // Subtle 3D ribbon curvature so rotating reveals deep parallax.
-    pos.z -= (pow(uv.x - 0.5, 2.0) + pow(uv.y - 0.5, 2.0)) * 0.85;
-
-    // Finite-difference normal from the heightfield for crisp 3D shading.
-    float stepUv = 0.008;
-    float hL = sampleHeight(uv - vec2(stepUv, 0.0));
-    float hR = sampleHeight(uv + vec2(stepUv, 0.0));
-    float hD = sampleHeight(uv - vec2(0.0, stepUv));
-    float hU = sampleHeight(uv + vec2(0.0, stepUv));
-    vec3 nObj = normalize(vec3((hL - hR) * uReliefDepth * 14.0, (hD - hU) * uReliefDepth * 14.0, 1.0));
-
-    vHeight = h;
-    vMask = mask;
-    vNormalView = normalize(normalMatrix * nObj);
-
-    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    vViewPos = -mvPosition.xyz;
-    gl_Position = projectionMatrix * mvPosition;
-  }
-`;
-
-const RELIEF_FRAGMENT_SHADER = `
-  uniform sampler2D uMap;
-  uniform vec2 uTexel;
-  uniform float uTime;
-  uniform float uReveal;
-  uniform float uMasterFade;
-
-  varying vec2 vUv;
-  varying float vHeight;
-  varying float vMask;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  varying float vCrackPulse;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p *= 2.05;
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  // Subtle honeycomb micro-texture for the smoky obsidian shell.
-  float honeycomb(vec2 p) {
-    p *= vec2(44.0, 38.0);
-    vec2 r = vec2(1.0, 1.732);
-    vec2 h = r * 0.5;
-    vec2 a = mod(p, r) - h;
-    vec2 b = mod(p - h, r) - h;
-    vec2 g = dot(a, a) < dot(b, b) ? a : b;
-    float d = length(g);
-    return smoothstep(0.18, 0.44, d);
-  }
-
-  void main() {
-    vec3 raw = texture2D(uMap, vUv).rgb;
-    float alphaBase = smoothstep(0.04, 0.28, vMask);
-    if (alphaBase < 0.01) discard;
-
-    // Fine per-pixel bump normal from luminance for tactile cellular skin.
-    float lL = dot(texture2D(uMap, vUv - vec2(uTexel.x * 2.0, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
-    float lR = dot(texture2D(uMap, vUv + vec2(uTexel.x * 2.0, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
-    float lD = dot(texture2D(uMap, vUv - vec2(0.0, uTexel.y * 2.0)).rgb, vec3(0.299, 0.587, 0.114));
-    float lU = dot(texture2D(uMap, vUv + vec2(0.0, uTexel.y * 2.0)).rgb, vec3(0.299, 0.587, 0.114));
-
-    vec3 n = normalize(vNormalView + vec3((lL - lR) * 2.2, (lD - lU) * 2.2, 0.0));
-    vec3 viewDir = normalize(vViewPos);
-
-    // Warm key, cool medical rim, and intense molten Fresnel rim.
-    vec3 keyDir = normalize(vec3(0.65, 0.55, 0.8));
-    vec3 rimDir = normalize(vec3(-0.75, 0.35, 0.45));
-    float diff = max(dot(n, keyDir), 0.0);
-    float diffRim = max(dot(n, rimDir), 0.0);
-    float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 2.5);
-    vec3 halfKey = normalize(keyDir + viewDir);
-    float spec = pow(max(dot(n, halfKey), 0.0), 34.0);
-
-    // Fracture sweep from top-left to bottom-right with organic crack distortion.
-    float warp = fbm(vUv * 8.5 + vec2(uTime * 0.05, -uTime * 0.04));
-    float diag = (vUv.x * 0.72 + (1.0 - vUv.y) * 0.62) + (warp - 0.5) * 0.24;
-    float front = mix(-0.22, 1.42, uReveal);
-
-    // 1.0 behind the fracture = glossy pearl core; 0.0 ahead = smoky obsidian shell.
-    float revealed = smoothstep(front + 0.035, front - 0.045, diag);
-
-    // Glowing molten crack seam right along the moving edge.
-    float crackBand = smoothstep(0.095, 0.0, abs(diag - front));
-    float vein = pow(1.0 - abs(fbm(vUv * 18.0 + uTime * 0.08) * 2.0 - 1.0), 3.0);
-    float crackGlow = clamp(crackBand * (0.65 + vein * 1.4) + vCrackPulse * 0.85, 0.0, 1.0);
-
-    // Smoky black honeycomb shell palette.
-    float hex = honeycomb(vUv);
-    vec3 shellBase = mix(vec3(0.055, 0.035, 0.025), vec3(0.11, 0.068, 0.044), hex * 0.7 + diff * 0.45);
-    vec3 amberRim = vec3(0.86, 0.34, 0.05) * (fresnel * 1.65 + diffRim * 0.38);
-    vec3 shellCol = shellBase + amberRim + raw * vec3(0.24, 0.11, 0.05) * diff;
-    shellCol += vec3(0.96, 0.68, 0.44) * spec * 0.45;
-
-    // Glossy pearl-cream core subtly retaining soft anatomical rose nuance.
-    float lum = dot(raw, vec3(0.299, 0.587, 0.114));
-    vec3 roseTint = mix(vec3(0.88, 0.66, 0.58), vec3(0.98, 0.94, 0.90), smoothstep(0.25, 0.85, lum));
-    vec3 pearlCol = roseTint * (0.48 + diff * 0.68);
-    // Pearl subsurface glow & subtle cool-pearl/teal micro-specular accent.
-    pearlCol += vec3(1.0, 0.94, 0.88) * spec * 0.92;
-    pearlCol += mix(vec3(0.95, 0.55, 0.25), vec3(0.38, 0.86, 0.82), 0.22) * fresnel * 0.55;
-
-    vec3 color = mix(shellCol, pearlCol, revealed);
-
-    // Fiery orange-apricot glowing fracture seams.
-    vec3 emberEdge = mix(vec3(0.96, 0.36, 0.05), vec3(1.0, 0.88, 0.70), pow(crackGlow, 1.5));
-    color += emberEdge * crackGlow * 1.45;
-
-    // Subtle global atmospheric warmth at low opacity so foreground headline pops cleanly.
-    float edgeSoft = smoothstep(0.04, 0.35, vMask);
-    float finalAlpha = clamp(alphaBase * (0.72 + 0.28 * edgeSoft) * uMasterFade, 0.0, 1.0);
-
-    gl_FragColor = vec4(color, finalAlpha);
-  }
-`;
 
 const PARTICLE_VERTEX_SHADER = `
   attribute float aScale;
@@ -215,16 +23,16 @@ const PARTICLE_VERTEX_SHADER = `
 
   void main() {
     vec3 p = position;
-    p.y += mod(uTime * (0.09 + aScale * 0.06) + aPhase * 8.0, 7.2) - 3.6;
-    p.x += sin(uTime * 0.35 + aPhase * 6.2831) * 0.18;
-    p.z += cos(uTime * 0.28 + aPhase * 4.1) * 0.14;
+    p.y += mod(uTime * (0.09 + aScale * 0.05) + aPhase * 8.0, 7.6) - 3.8;
+    p.x += sin(uTime * 0.34 + aPhase * 6.2831) * 0.18;
+    p.z += cos(uTime * 0.27 + aPhase * 4.1) * 0.14;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mvPosition;
-    gl_PointSize = clamp((aScale * 22.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 1.5, 11.0);
+    gl_PointSize = clamp((aScale * 22.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 1.5, 10.5);
 
-    float fadeY = smoothstep(-3.6, -2.1, p.y) * smoothstep(3.6, 2.0, p.y);
-    vAlpha = fadeY * (0.28 + 0.52 * (0.5 + 0.5 * sin(uTime * 0.9 + aPhase * 12.0)));
+    float fadeY = smoothstep(-3.8, -2.2, p.y) * smoothstep(3.8, 2.1, p.y);
+    vAlpha = fadeY * (0.24 + 0.48 * (0.5 + 0.5 * sin(uTime * 0.9 + aPhase * 12.0)));
   }
 `;
 
@@ -237,12 +45,67 @@ const PARTICLE_FRAGMENT_SHADER = `
     float d = length(gl_PointCoord - vec2(0.5));
     if (d > 0.5) discard;
     float glow = pow(1.0 - d * 2.0, 2.2);
-    vec3 col = mix(uColorWarm, uColorPearl, glow * 0.58);
+    vec3 col = mix(uColorWarm, uColorPearl, glow * 0.55);
     gl_FragColor = vec4(col, glow * vAlpha);
   }
 `;
 
-export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
+// Reusable animation math helpers (zero allocations inside render loop).
+const _vec3 = new THREE.Vector3();
+
+/**
+ * Adds a subtle, animated warm-apricot & medical-teal rim/subsurface glow
+ * wave onto a standard PBR material via onBeforeCompile.
+ */
+function attachSubsurfaceSweep(
+  material: THREE.MeshPhysicalMaterial,
+  uniforms: { uTime: { value: number } },
+  tintHex: string,
+  strength: number,
+) {
+  const tint = new THREE.Color(tintHex);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uSweepColor = { value: tint };
+    shader.uniforms.uSweepStrength = { value: strength };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vObjPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vObjPos = position;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform vec3 uSweepColor;
+        uniform float uSweepStrength;
+        varying vec3 vObjPos;`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+        vec3 _n = normalize(normal);
+        vec3 _v = normalize(vViewPosition);
+        float _fres = pow(1.0 - max(dot(_n, _v), 0.0), 2.6);
+        float _wave = sin(vObjPos.y * 2.4 - uTime * 0.95 + vObjPos.x * 0.9) * 0.5 + 0.5;
+        float _band = smoothstep(0.55, 1.0, _wave);
+        outgoingLight += uSweepColor * (_fres * 0.45 + _band * 0.14) * uSweepStrength;
+        #include <opaque_fragment>
+        `,
+      );
+  };
+}
+
+export function CerviCareHero3D(_props: CerviCareHero3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -283,7 +146,7 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
     const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15;
     renderer.setPixelRatio(pixelRatio);
     renderer.setClearColor(0x000000, 0);
     renderer.domElement.style.display = 'block';
@@ -299,95 +162,343 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const camera = new THREE.PerspectiveCamera(42, width / Math.max(height, 1), 0.1, 100);
-    camera.position.set(0, 0, 7.6);
+    const camera = new THREE.PerspectiveCamera(40, width / Math.max(height, 1), 0.1, 100);
+    camera.position.set(0, 0.08, 7.6);
     renderer.setSize(width, height, false);
 
-    // Warm/cool studio rig for the surrounding sculpted orbital rings.
-    const hemiLight = new THREE.HemisphereLight(0xfbeee3, 0x3a1a0c, 0.75);
+    // Balanced warm/cool studio 3-point lighting rig + environment reflections.
+    const hemiLight = new THREE.HemisphereLight(0xfbeee3, 0x3a1c10, 0.85);
     scene.add(hemiLight);
-    const keyLight = new THREE.DirectionalLight(0xf1b98a, 2.2);
-    keyLight.position.set(4.5, 4.0, 5.0);
+
+    const keyLight = new THREE.DirectionalLight(0xffd7b0, 2.5);
+    keyLight.position.set(4.8, 5.2, 5.4);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x5ee3d8, 0.9);
-    rimLight.position.set(-5.0, -2.0, 3.0);
+
+    const fillLight = new THREE.DirectionalLight(0xf2a57a, 0.85);
+    fillLight.position.set(-4.2, -1.6, 4.0);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x5ee3d8, 1.35);
+    rimLight.position.set(-5.0, 2.2, -3.6);
     scene.add(rimLight);
 
-    // Hero composite group.
+    const backWarm = new THREE.DirectionalLight(0xff8e47, 1.15);
+    backWarm.position.set(3.2, -2.5, -4.2);
+    scene.add(backWarm);
+
+    // Track disposable resources for clean unmount.
+    const geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+    const sharedUniforms = { uTime: { value: 0 } };
+
+    // Tactile procedural organic bump map.
+    const bumpTex = createOrganicSurfaceTexture();
+    bumpTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    // Root hero composite group.
     const heroGroup = new THREE.Group();
     scene.add(heroGroup);
 
-    // Relief mesh from the user's attached image.
-    const reliefGeo = new THREE.PlaneGeometry(6.8, 6.8, 128, 128);
-    const reliefUniforms = {
-      uMap: { value: null as THREE.Texture | null },
-      uTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
-      uTime: { value: 0 },
-      uReveal: { value: 0.18 },
-      uReliefDepth: { value: 0.92 },
-      uMasterFade: { value: 0 },
-    };
-    const reliefMat = new THREE.ShaderMaterial({
-      uniforms: reliefUniforms,
-      vertexShader: RELIEF_VERTEX_SHADER,
-      fragmentShader: RELIEF_FRAGMENT_SHADER,
+    // Inner anatomy assembly (gently breathes).
+    const uterusGroup = new THREE.Group();
+    heroGroup.add(uterusGroup);
+
+    // 1. Primary Uterus Body, Fundus & Cervix — sculpted rose-pearl porcelain.
+    const uterusMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#df9988'),
+      emissive: new THREE.Color('#42160c'),
+      emissiveIntensity: 0.32,
+      roughness: 0.34,
+      metalness: 0.04,
+      clearcoat: 0.68,
+      clearcoatRoughness: 0.24,
+      sheen: 0.72,
+      sheenColor: new THREE.Color('#fbeee3'),
+      sheenRoughness: 0.42,
+      iridescence: 0.24,
+      iridescenceIOR: 1.32,
+      bumpMap: bumpTex,
+      bumpScale: 0.018,
+    });
+    attachSubsurfaceSweep(uterusMat, sharedUniforms, '#f1b98a', 0.9);
+    materials.push(uterusMat);
+
+    const uterusGeo = createUterusBodyGeometry(72, 64);
+    geometries.push(uterusGeo);
+    const uterusMesh = new THREE.Mesh(uterusGeo, uterusMat);
+    uterusGroup.add(uterusMesh);
+
+    // 2. Outer Frosted Translucent Glass Aura Shell for modern 3D editorial depth.
+    const auraMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#fbeee3'),
+      roughness: 0.22,
+      metalness: 0.0,
       transparent: true,
-      depthWrite: true,
+      opacity: 0.11,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.1,
+      iridescence: 0.55,
+      iridescenceIOR: 1.35,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    materials.push(auraMat);
+    const auraMesh = new THREE.Mesh(uterusGeo, auraMat);
+    auraMesh.scale.set(1.045, 1.03, 1.08);
+    auraMesh.renderOrder = 3;
+    uterusGroup.add(auraMesh);
+
+    // 3. Delicate Vaginal Canal Collar / Fornix Sleeve (distinct matte-frosted rose).
+    const canalMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#b66a60'),
+      emissive: new THREE.Color('#2b0e09'),
+      emissiveIntensity: 0.26,
+      roughness: 0.62,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.84,
+      sheen: 0.5,
+      sheenColor: new THREE.Color('#f1b98a'),
+      bumpMap: bumpTex,
+      bumpScale: 0.02,
       side: THREE.DoubleSide,
     });
-    const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat);
-    reliefMesh.position.set(0, 0.12, 0.15);
-    heroGroup.add(reliefMesh);
+    attachSubsurfaceSweep(canalMat, sharedUniforms, '#5ee3d8', 0.42);
+    materials.push(canalMat);
 
-    // Subtle glowing amber wireframe scanning contour behind the relief.
-    const wireGeo = new THREE.PlaneGeometry(7.1, 7.1, 24, 24);
-    const wireMat = new THREE.MeshBasicMaterial({
-      color: 0xc14f09,
-      wireframe: true,
+    const canalGeo = createVaginalCanalGeometry(64, 30);
+    geometries.push(canalGeo);
+    const canalMesh = new THREE.Mesh(canalGeo, canalMat);
+    uterusGroup.add(canalMesh);
+
+    // 4. Cervical Care Focus Halo Ring (subtle brushed teal-gold collar orbiting cervix).
+    const cervixRingGeo = new THREE.TorusGeometry(0.56, 0.013, 16, 96);
+    geometries.push(cervixRingGeo);
+    const cervixRingMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#5ee3d8'),
+      emissive: new THREE.Color('#13a89e'),
+      emissiveIntensity: 0.85,
+      metalness: 0.78,
+      roughness: 0.22,
       transparent: true,
-      opacity: 0.065,
+      opacity: 0.76,
+    });
+    materials.push(cervixRingMat);
+    const cervixRing = new THREE.Mesh(cervixRingGeo, cervixRingMat);
+    cervixRing.rotation.x = Math.PI * 0.5;
+    cervixRing.scale.set(1.04, 0.86, 1.0);
+    cervixRing.position.set(0, -0.78, 0.01);
+    uterusGroup.add(cervixRing);
+
+    // 5. Bilateral Fallopian Tubes (smooth variable-radius curves + organic asymmetry).
+    const tubeMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#e8a995'),
+      emissive: new THREE.Color('#3d160d'),
+      emissiveIntensity: 0.25,
+      roughness: 0.36,
+      metalness: 0.03,
+      clearcoat: 0.62,
+      clearcoatRoughness: 0.25,
+      sheen: 0.65,
+      sheenColor: new THREE.Color('#fbeee3'),
+      bumpMap: bumpTex,
+      bumpScale: 0.014,
+      side: THREE.DoubleSide,
+    });
+    attachSubsurfaceSweep(tubeMat, sharedUniforms, '#f1b98a', 0.72);
+    materials.push(tubeMat);
+
+    // 6. Bilateral Ovaries — luminous champagne-pearl finish contrasting against tubes.
+    const ovaryMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#f7ebe0'),
+      emissive: new THREE.Color('#2c1c12'),
+      emissiveIntensity: 0.18,
+      roughness: 0.48,
+      metalness: 0.04,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.3,
+      sheen: 0.8,
+      sheenColor: new THREE.Color('#f1b98a'),
+      iridescence: 0.32,
+      bumpMap: bumpTex,
+      bumpScale: 0.024,
+    });
+    attachSubsurfaceSweep(ovaryMat, sharedUniforms, '#f7d5b0', 0.58);
+    materials.push(ovaryMat);
+
+    const ovaryGeo = createOvaryGeometry();
+    geometries.push(ovaryGeo);
+
+    // 7. Ligament cords (slender silky rose-gold fibrous connectors).
+    const ligamentMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#c88b79'),
+      roughness: 0.72,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.85,
+    });
+    materials.push(ligamentMat);
+
+    // 8. Broad Ligament translucent organza membranes.
+    const membraneMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#f1c8b4'),
+      emissive: new THREE.Color('#30140a'),
+      emissiveIntensity: 0.22,
+      roughness: 0.42,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.15,
+      iridescence: 0.45,
+      iridescenceIOR: 1.33,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const wireMesh = new THREE.Mesh(wireGeo, wireMat);
-    wireMesh.position.set(0, 0.1, -0.58);
-    heroGroup.add(wireMesh);
+    materials.push(membraneMat);
 
-    // Sculpted 3D orbital halo rings adding depth parallax & biotech elegance.
-    const ringOuterGeo = new THREE.TorusGeometry(3.28, 0.018, 16, 120);
-    const ringOuterMat = new THREE.MeshStandardMaterial({
-      color: 0xf1b98a,
-      metalness: 0.85,
-      roughness: 0.25,
-      transparent: true,
-      opacity: 0.42,
+    // Subtle brushed champagne-apricot fimbriae accent material.
+    const fimbriaeMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#eca991'),
+      emissive: new THREE.Color('#47190c'),
+      emissiveIntensity: 0.28,
+      roughness: 0.38,
+      metalness: 0.02,
+      clearcoat: 0.5,
+      sheen: 0.7,
+      sheenColor: new THREE.Color('#fbeee3'),
     });
-    const ringOuter = new THREE.Mesh(ringOuterGeo, ringOuterMat);
-    ringOuter.rotation.set(1.12, 0.34, 0.18);
-    ringOuter.position.set(0.1, 0.05, -0.35);
+    materials.push(fimbriaeMat);
+
+    const sides: Array<1 | -1> = [-1, 1];
+    sides.forEach((side) => {
+      const asym = side === 1 ? 0.04 : -0.02;
+
+      const tubeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.78, 0.94, 0.14), // cornual origin tucked inside shoulder
+        new THREE.Vector3(side * 1.24, 1.15 + asym, 0.06), // isthmus sweeping outward
+        new THREE.Vector3(side * 1.84, 1.22 + asym * 0.5, -0.08), // graceful upper arch
+        new THREE.Vector3(side * 2.28, 0.98, -0.18), // ampulla curving back & down
+        new THREE.Vector3(side * 2.34, 0.58, -0.1), // curving toward ovary
+        new THREE.Vector3(side * 2.12, 0.36, 0.02), // infundibulum opening over ovary
+      ]);
+
+      const tubeGeo = createVariableRadiusTube(
+        tubeCurve,
+        (t) => {
+          // Slender intramural isthmus → plump ampulla → flared infundibulum cup.
+          if (t < 0.25) return THREE.MathUtils.lerp(0.115, 0.088, t / 0.25);
+          if (t < 0.78) return THREE.MathUtils.lerp(0.088, 0.185, (t - 0.25) / 0.53);
+          return THREE.MathUtils.lerp(0.185, 0.265, (t - 0.78) / 0.22);
+        },
+        64,
+        28,
+      );
+      geometries.push(tubeGeo);
+      const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+      uterusGroup.add(tubeMesh);
+
+      // Ovary positioned gracefully under the infundibulum arch.
+      const ovaryCenter = new THREE.Vector3(side * 1.56, 0.32 + asym * 0.4, -0.04);
+      const ovaryMesh = new THREE.Mesh(ovaryGeo, ovaryMat);
+      ovaryMesh.position.copy(ovaryCenter);
+      ovaryMesh.rotation.set(0.18, side * 0.28, side * -0.22);
+      uterusGroup.add(ovaryMesh);
+
+      // Fimbriae petal tendrils radiating delicately from the tube mouth toward the ovary.
+      const mouthCenter = tubeCurve.getPointAt(0.99);
+      const mouthTangent = tubeCurve.getTangentAt(0.99).normalize();
+      const perpA = new THREE.Vector3(0, 0, 1).cross(mouthTangent).normalize();
+      if (perpA.lengthSq() < 0.01) perpA.set(1, 0, 0);
+      const perpB = new THREE.Vector3().crossVectors(mouthTangent, perpA).normalize();
+
+      const petalCount = 11;
+      for (let i = 0; i < petalCount; i++) {
+        const ang = (i / petalCount) * Math.PI * 2;
+        const dir = new THREE.Vector3()
+          .addScaledVector(perpA, Math.cos(ang))
+          .addScaledVector(perpB, Math.sin(ang));
+        const p0 = mouthCenter.clone().addScaledVector(dir, 0.18);
+        const p1 = p0
+          .clone()
+          .addScaledVector(mouthTangent, 0.16)
+          .addScaledVector(dir, 0.1 + (i % 2) * 0.05);
+        const p2 = p1
+          .clone()
+          .add(new THREE.Vector3(-side * 0.09, -0.06, 0.02))
+          .addScaledVector(dir, 0.04);
+        // Gently hug the lateral ovary edge on inner-facing petals.
+        if (i % 3 === 0) {
+          _vec3.copy(ovaryCenter).sub(p2).multiplyScalar(0.32);
+          p2.add(_vec3);
+        }
+        const fCurve = new THREE.CatmullRomCurve3([p0, p1, p2]);
+        const fGeo = createVariableRadiusTube(
+          fCurve,
+          (t) => THREE.MathUtils.lerp(0.046, 0.013, t),
+          14,
+          10,
+        );
+        geometries.push(fGeo);
+        uterusGroup.add(new THREE.Mesh(fGeo, fimbriaeMat));
+      }
+
+      // Ovarian ligament joining medial ovary pole smoothly to lateral uterus.
+      const ligCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.72, 0.62, 0.08),
+        new THREE.Vector3(side * 1.0, 0.48, 0.0),
+        new THREE.Vector3(side * 1.24, 0.36 + asym * 0.3, -0.03),
+      ]);
+      const ligGeo = new THREE.TubeGeometry(ligCurve, 22, 0.032, 12, false);
+      geometries.push(ligGeo);
+      uterusGroup.add(new THREE.Mesh(ligGeo, ligamentMat));
+
+      // Delicate broad ligament translucent veil.
+      const veilGeo = createBroadLigamentGeometry(side, tubeCurve, 28, 12);
+      geometries.push(veilGeo);
+      const veilMesh = new THREE.Mesh(veilGeo, membraneMat);
+      veilMesh.renderOrder = 2;
+      uterusGroup.add(veilMesh);
+    });
+
+    // Subtle delicate anatomical wireframe meridian behind the model for biotech elegance.
+    const haloRingOuterGeo = new THREE.TorusGeometry(3.25, 0.015, 16, 128);
+    geometries.push(haloRingOuterGeo);
+    const haloRingOuterMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#f1b98a'),
+      metalness: 0.88,
+      roughness: 0.22,
+      transparent: true,
+      opacity: 0.44,
+    });
+    materials.push(haloRingOuterMat);
+    const ringOuter = new THREE.Mesh(haloRingOuterGeo, haloRingOuterMat);
+    ringOuter.rotation.set(1.16, 0.32, 0.16);
+    ringOuter.position.set(0, 0.12, -0.25);
     heroGroup.add(ringOuter);
 
-    const ringInnerGeo = new THREE.TorusGeometry(2.55, 0.012, 14, 108);
-    const ringInnerMat = new THREE.MeshStandardMaterial({
-      color: 0x5ee3d8,
-      metalness: 0.65,
-      roughness: 0.3,
+    const haloRingInnerGeo = new THREE.TorusGeometry(2.58, 0.01, 14, 112);
+    geometries.push(haloRingInnerGeo);
+    const haloRingInnerMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#5ee3d8'),
+      metalness: 0.72,
+      roughness: 0.28,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.28,
     });
-    const ringInner = new THREE.Mesh(ringInnerGeo, ringInnerMat);
-    ringInner.rotation.set(0.84, -0.52, -0.25);
-    ringInner.position.set(0.1, 0.05, -0.18);
+    materials.push(haloRingInnerMat);
+    const ringInner = new THREE.Mesh(haloRingInnerGeo, haloRingInnerMat);
+    ringInner.rotation.set(0.82, -0.48, -0.22);
+    ringInner.position.set(0, 0.12, -0.1);
     heroGroup.add(ringInner);
 
-    // Ember / pearl cellular dust particles.
+    // Floating warm-apricot & pearl cellular light particles.
     const particleCount = 150;
     const pPositions = new Float32Array(particleCount * 3);
     const pScales = new Float32Array(particleCount);
     const pPhases = new Float32Array(particleCount);
     for (let i = 0; i < particleCount; i++) {
-      pPositions[i * 3] = (Math.random() - 0.5) * 11.5;
-      pPositions[i * 3 + 1] = (Math.random() - 0.5) * 7.2;
-      pPositions[i * 3 + 2] = (Math.random() - 0.5) * 4.4 - 0.4;
+      pPositions[i * 3] = (Math.random() - 0.5) * 11.8;
+      pPositions[i * 3 + 1] = (Math.random() - 0.5) * 7.6;
+      pPositions[i * 3 + 2] = (Math.random() - 0.5) * 4.8 - 0.6;
       pScales[i] = 0.45 + Math.random() * 1.15;
       pPhases[i] = Math.random();
     }
@@ -395,6 +506,7 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
     particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
     particleGeo.setAttribute('aScale', new THREE.BufferAttribute(pScales, 1));
     particleGeo.setAttribute('aPhase', new THREE.BufferAttribute(pPhases, 1));
+    geometries.push(particleGeo);
 
     const particleMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -409,27 +521,26 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
+    materials.push(particleMat);
     const particles = new THREE.Points(particleGeo, particleMat);
     particles.frustumCulled = false;
     scene.add(particles);
 
-    // Responsive framing helper.
+    // Responsive framing so the 3D uterus balances beautifully behind the headline.
     const applyLayout = (w: number, h: number) => {
       const aspect = w / Math.max(h, 1);
       camera.aspect = aspect;
       if (aspect < 0.85) {
-        // Portrait phone / narrow tablet: push camera back & frame cleanly centered-high.
-        camera.position.z = 9.8;
-        heroGroup.position.set(0.15, 0.55, 0);
-        heroGroup.scale.setScalar(0.86);
+        camera.position.z = 9.4;
+        heroGroup.position.set(0.0, 0.72, 0);
+        heroGroup.scale.setScalar(0.84);
       } else if (aspect < 1.25) {
-        camera.position.z = 8.4;
-        heroGroup.position.set(0.45, 0.35, 0);
+        camera.position.z = 8.1;
+        heroGroup.position.set(0.55, 0.42, 0);
         heroGroup.scale.setScalar(0.95);
       } else {
-        // Desktop widescreen: shift slightly right so 3D anatomy crosses behind the headline.
-        camera.position.z = 7.45;
-        heroGroup.position.set(1.1, 0.32, 0);
+        camera.position.z = 7.35;
+        heroGroup.position.set(1.22, 0.34, 0);
         heroGroup.scale.setScalar(1.06);
       }
       camera.updateProjectionMatrix();
@@ -437,44 +548,8 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
     };
     applyLayout(width, height);
 
-    // Load texture directly from the user's attached local path.
-    let loadedTexture: THREE.Texture | null = null;
-    let disposed = false;
-    let textureReady = false;
-    let fadeStartTime = 0;
-
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      imageSrc,
-      (tex) => {
-        if (disposed) {
-          tex.dispose();
-          return;
-        }
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = true;
-        loadedTexture = tex;
-        reliefUniforms.uMap.value = tex;
-        const img = tex.image as HTMLImageElement | undefined;
-        if (img && img.width && img.height) {
-          reliefUniforms.uTexel.value.set(1 / img.width, 1 / img.height);
-        }
-        textureReady = true;
-        fadeStartTime = performance.now();
-        if (prefersReduced) {
-          reliefUniforms.uMasterFade.value = 1;
-          reliefUniforms.uReveal.value = 0.58;
-          renderer.render(scene, camera);
-        }
-      },
-      undefined,
-      () => {
-        if (!disposed) setWebglFailed(true);
-      }
-    );
+    // Subtle entrance fade.
+    heroGroup.scale.multiplyScalar(1);
 
     // Pointer parallax state (mouse & touch).
     const pointerTarget = { x: 0, y: 0 };
@@ -505,8 +580,8 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
       renderer.compile(scene, camera);
     }
 
-    // Animation loop with software WebGL pacing via afterDraw.
     let frameId = 0;
+    let disposed = false;
     let lastTime = performance.now();
     let elapsed = 0;
 
@@ -541,43 +616,30 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
       lastTime = now;
       elapsed += delta;
 
-      // Exponential damping for silky parallax momentum.
       pointerCurrent.x = THREE.MathUtils.damp(pointerCurrent.x, pointerTarget.x, 3.2, delta);
       pointerCurrent.y = THREE.MathUtils.damp(pointerCurrent.y, pointerTarget.y, 3.2, delta);
 
-      // Slow organic screw/orbital drift + pointer tilt.
-      heroGroup.rotation.y = Math.sin(elapsed * 0.24) * 0.22 + pointerCurrent.x * 0.24;
-      heroGroup.rotation.x = Math.cos(elapsed * 0.19) * 0.09 + pointerCurrent.y * 0.14;
-      heroGroup.rotation.z = Math.sin(elapsed * 0.15) * 0.04;
+      // Show off real 3D sculptural volume with graceful slow turntable sway & pointer parallax.
+      heroGroup.rotation.y = Math.sin(elapsed * 0.28) * 0.38 - 0.16 + pointerCurrent.x * 0.34;
+      heroGroup.rotation.x = Math.cos(elapsed * 0.2) * 0.08 + 0.06 + pointerCurrent.y * 0.16;
+      heroGroup.rotation.z = Math.sin(elapsed * 0.16) * 0.045;
 
-      ringOuter.rotation.z += delta * 0.09;
-      ringOuter.rotation.y += delta * 0.04;
-      ringInner.rotation.z -= delta * 0.12;
-      ringInner.rotation.x += delta * 0.05;
+      // Subtle living breathing motion across the anatomy.
+      const breath = 1 + Math.sin(elapsed * 1.1) * 0.016;
+      uterusGroup.scale.set(breath, 1 + Math.cos(elapsed * 1.1) * 0.012, breath);
+      uterusGroup.position.y = Math.sin(elapsed * 0.6) * 0.06;
 
-      // 11-second cyclic crack-and-reveal sweep from dark obsidian to luminous pearl core.
-      const cycle = (elapsed % 11.0) / 11.0;
-      let reveal: number;
-      if (cycle < 0.15) {
-        reveal = 0.08 + cycle * 0.6;
-      } else if (cycle < 0.65) {
-        const t = (cycle - 0.15) / 0.5;
-        reveal = 0.17 + t * 0.83;
-      } else if (cycle < 0.85) {
-        reveal = 1.0;
-      } else {
-        const t = (cycle - 0.85) / 0.15;
-        reveal = 1.0 - t * 0.92;
-      }
+      // Delicate glowing pulse along the cervical care focus ring.
+      cervixRingMat.emissiveIntensity = 0.65 + Math.sin(elapsed * 1.6) * 0.25;
+      cervixRing.rotation.z += delta * 0.2;
 
-      reliefUniforms.uTime.value = elapsed;
-      reliefUniforms.uReveal.value = reveal;
+      ringOuter.rotation.z += delta * 0.08;
+      ringOuter.rotation.y += delta * 0.035;
+      ringInner.rotation.z -= delta * 0.11;
+      ringInner.rotation.x += delta * 0.045;
+
+      sharedUniforms.uTime.value = elapsed;
       particleMat.uniforms.uTime.value = elapsed;
-
-      if (textureReady && reliefUniforms.uMasterFade.value < 1) {
-        const fadeProgress = Math.min((now - fadeStartTime) / 850, 1);
-        reliefUniforms.uMasterFade.value = 1 - Math.pow(1 - fadeProgress, 3);
-      }
 
       renderer.render(scene, camera);
 
@@ -589,6 +651,7 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
     };
 
     if (prefersReduced) {
+      heroGroup.rotation.set(0.06, -0.22, 0.02);
       renderer.render(scene, camera);
     } else {
       frameId = window.requestAnimationFrame(tick);
@@ -601,35 +664,27 @@ export function CerviCareHero3D({ imageSrc }: CerviCareHero3DProps) {
       resizeObserver.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
-      reliefGeo.dispose();
-      reliefMat.dispose();
-      wireGeo.dispose();
-      wireMat.dispose();
-      ringOuterGeo.dispose();
-      ringOuterMat.dispose();
-      ringInnerGeo.dispose();
-      ringInnerMat.dispose();
-      particleGeo.dispose();
-      particleMat.dispose();
-      if (loadedTexture) loadedTexture.dispose();
+      geometries.forEach((g) => g.dispose());
+      materials.forEach((m) => m.dispose());
+      bumpTex.dispose();
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [imageSrc]);
+  }, []);
 
   if (webglFailed) {
     return (
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <img
-          src={imageSrc}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-contain object-center opacity-28 mix-blend-screen invert hue-rotate-180 lg:object-[68%_45%]"
-        />
-      </div>
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        aria-hidden="true"
+        style={{
+          background:
+            'radial-gradient(ellipse 46% 52% at 62% 44%, rgba(223,153,136,0.28) 0%, rgba(19,168,158,0.12) 48%, rgba(21,10,5,0) 74%)',
+        }}
+      />
     );
   }
 

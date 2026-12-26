@@ -6,7 +6,9 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import dotenv from 'dotenv';
 import multer from 'multer';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import { db } from './src/db/index.ts';
+import { db, isDatabaseConfigured } from './src/db/index.ts';
+import { memoryStore } from './src/db/memory-store.ts';
+import { mountMemoryApiRoutes } from './src/db/memory-routes.ts';
 import {
   auditLogs,
   contactEnquiries,
@@ -165,6 +167,16 @@ ${paths.map((p) => `  <url><loc>${base}${p}</loc><changefreq>weekly</changefreq>
 // ---------------------------------------------------------------------------
 // Public Content & Configuration Endpoints
 // ---------------------------------------------------------------------------
+if (!isDatabaseConfigured) {
+  mountMemoryApiRoutes(app, {
+    upload,
+    UPLOAD_DIR,
+    PUBLIC_IMAGE_MIMES,
+    parseId,
+    generateReferenceCode,
+  });
+}
+
 app.get('/api/public/bootstrap', async (_req: Request, res: Response) => {
   try {
     await ensureDefaultsSeeded();
@@ -1429,6 +1441,27 @@ let knowledgeCache: {
 async function getChatKnowledge() {
   const now = Date.now();
   if (knowledgeCache && knowledgeCache.expiresAt > now) {
+    return knowledgeCache;
+  }
+  if (!isDatabaseConfigured) {
+    knowledgeCache = {
+      expiresAt: now + 30_000,
+      services: memoryStore.services
+        .filter((s) => s.status !== 'disabled')
+        .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+        .map(({ title, status, phaseLabel, shortSummary, features }) => ({
+          title,
+          status,
+          phaseLabel,
+          shortSummary,
+          features,
+        })),
+      faqs: memoryStore.faqs
+        .filter((f) => f.isPublished)
+        .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+        .map(({ question, answer, category }) => ({ question, answer, category })),
+      contactInfo: memoryStore.siteSettings.find((s) => s.key === 'contact_info')?.value,
+    };
     return knowledgeCache;
   }
   await ensureDefaultsSeeded();

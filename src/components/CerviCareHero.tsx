@@ -202,8 +202,8 @@ export function CerviCareHero({ onNavigate, onOpenDiagram }: CerviCareHeroProps)
         ref={heroRef}
         className="cervi-hero-stage relative flex min-h-[100svh] w-full flex-col justify-between overflow-hidden pt-[86px] pb-7 sm:pt-[96px] sm:pb-10 lg:pb-12"
       >
-        {/* z-0: Real-Time 3D Sculpted Relief Background using the user's attached image */}
-        <CerviCareHero3D imageSrc={ANATOMY_IMAGE_URL} />
+        {/* z-0: Real-Time Procedural 3D Sculpted Uterus Model */}
+        <CerviCareHero3D />
 
         {/* z-1: Measured Atmospheric Shade preserving legibility across dark & pearl cycles */}
         <div
