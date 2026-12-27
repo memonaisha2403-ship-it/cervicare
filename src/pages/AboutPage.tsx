@@ -2,6 +2,7 @@ import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { FadeIn, PageWrapper } from '../components/MotionPrimitives.tsx';
+import { CerviCareVideoSection } from '../components/CerviCareVideoSection.tsx';
 
 export function AboutPage() {
   const { navigate } = useApp();
@@ -56,6 +57,9 @@ export function AboutPage() {
           </div>
         </div>
       </section>
+
+      {/* CerviCare Introduction Film (Hindi Voiceover) */}
+      <CerviCareVideoSection compact onNavigate={navigate} />
 
       {/* Core Values */}
       <section className="bg-[#F5F9FC] py-20 border-y border-[#102C46]/8">

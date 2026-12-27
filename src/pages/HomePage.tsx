@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
 import { ANATOMY_IMAGE_URL, CerviCareHero } from '../components/CerviCareHero.tsx';
+import { CerviCareVideoModal, CerviCareVideoSection } from '../components/CerviCareVideoSection.tsx';
 import { FadeIn, PageWrapper } from '../components/MotionPrimitives.tsx';
 import { FaqAccordion } from '../components/FaqAccordion.tsx';
 
@@ -34,28 +35,34 @@ const JOURNEY_STEPS = [
 export function HomePage() {
   const { navigate, services, faqs, testimonials } = useApp();
   const [diagramOpen, setDiagramOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
 
   useEffect(() => {
-    if (!diagramOpen) return;
+    if (!diagramOpen && !videoOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setDiagramOpen(false);
+        setVideoOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [diagramOpen]);
+  }, [diagramOpen, videoOpen]);
 
   const activeService = services.find((s) => s.status === 'active');
   const upcomingServices = services.filter((s) => s.status === 'upcoming');
 
   return (
     <PageWrapper>
-      {/* DARK-MODE 3D EDITORIAL HERO SECTION */}
+      {/* MIDNIGHT NAVY 3D UTERUS EDITORIAL HERO SECTION */}
       <CerviCareHero
         onNavigate={navigate}
         onOpenDiagram={() => setDiagramOpen(true)}
+        onOpenVideo={() => setVideoOpen(true)}
       />
+
+      {/* FEATURED CERVICARE FILM (HINDI VOICEOVER) */}
+      <CerviCareVideoSection onNavigate={navigate} />
 
       {/* CORE PRINCIPLES STRIP */}
       <section className="bg-white border-b border-[#102C46]/8">
@@ -477,6 +484,9 @@ export function HomePage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* CERVICARE FILM LIGHTBOX MODAL */}
+      <CerviCareVideoModal open={videoOpen} onClose={() => setVideoOpen(false)} />
     </PageWrapper>
   );
 }

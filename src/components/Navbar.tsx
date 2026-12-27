@@ -81,7 +81,7 @@ export function Navbar() {
         <nav
           className={`hidden xl:flex items-center gap-6 ${
             darkMode
-              ? 'h-[46px] rounded-2xl border border-[#fbeee3]/22 bg-[#150a05]/68 px-5'
+              ? 'h-[46px] rounded-2xl border border-[#fbeee3]/18 bg-[#071b2e]/74 px-5'
               : ''
           }`}
           aria-label="Main navigation"
@@ -99,8 +99,8 @@ export function Navbar() {
                 className={`relative py-1 text-[13.5px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 rounded ${
                   darkMode
                     ? active
-                      ? 'text-[#f1b98a] font-semibold focus-visible:ring-[#f1b98a]'
-                      : 'text-[#fbeee3]/88 hover:text-[#fbeee3] focus-visible:ring-[#f1b98a]'
+                      ? 'text-[#5EE3D8] font-semibold focus-visible:ring-[#5EE3D8]'
+                      : 'text-[#fbeee3]/88 hover:text-white focus-visible:ring-[#5EE3D8]'
                     : active
                       ? 'text-[#102C46] font-semibold focus-visible:ring-[#13A89E]'
                       : 'text-[#233746]/80 hover:text-[#102C46] focus-visible:ring-[#13A89E]'
@@ -123,7 +123,7 @@ export function Navbar() {
               onClick={() => setNetworkOpen((v) => !v)}
               className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 darkMode
-                  ? 'border border-[#fbeee3]/25 bg-[#150a05]/68 text-[#fbeee3] hover:border-[#f1b98a]/70 hover:text-[#f1b98a]'
+                  ? 'border border-[#fbeee3]/24 bg-[#071b2e]/74 text-[#fbeee3] hover:border-[#5EE3D8]/70 hover:text-[#5EE3D8]'
                   : 'border border-[#102C46]/18 bg-white text-[#102C46] hover:border-[#13A89E] hover:text-[#0E877F]'
               }`}
               aria-expanded={networkOpen}
@@ -133,9 +133,9 @@ export function Navbar() {
             </button>
             {networkOpen && (
               <div
-                className={`absolute right-0 mt-2 w-60 rounded-2xl p-2 shadow-[0_18px_45px_rgba(16,44,70,0.18)] ${
+                className={`absolute right-0 mt-2 w-60 rounded-2xl p-2 shadow-[0_18px_45px_rgba(6,24,41,0.34)] ${
                   darkMode
-                    ? 'border border-[#fbeee3]/18 bg-[#180d07]/96 text-[#fbeee3]'
+                    ? 'border border-white/16 bg-[#081f35]/96 text-[#fbeee3]'
                     : 'border border-[#102C46]/10 bg-white'
                 }`}
               >
@@ -187,7 +187,7 @@ export function Navbar() {
                   onClick={() => go('/portal')}
                   className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-left text-[13px] font-medium cursor-pointer transition-colors ${
                     darkMode
-                      ? 'text-[#f1b98a] hover:bg-[#fbeee3]/10'
+                      ? 'text-[#5EE3D8] hover:bg-white/10'
                       : 'text-[#0E877F] hover:bg-[#DDF5F1]/60'
                   }`}
                 >
@@ -201,7 +201,7 @@ export function Navbar() {
             onClick={() => go('/book')}
             className={`rounded-full px-4.5 py-2 text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
               darkMode
-                ? 'bg-[#f6ece2] text-[#1d110a] hover:bg-[#f1b98a]'
+                ? 'bg-[#f6ece2] text-[#071b2e] hover:bg-[#5EE3D8]'
                 : 'bg-[#102C46] text-white hover:bg-[#13A89E] shadow-[0_6px_18px_rgba(16,44,70,0.16)]'
             }`}
           >
@@ -216,7 +216,7 @@ export function Navbar() {
             onClick={() => go('/book')}
             className={`hidden sm:inline-flex rounded-full px-4 py-2 text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               darkMode
-                ? 'bg-[#f6ece2] text-[#1d110a] hover:bg-[#f1b98a]'
+                ? 'bg-[#f6ece2] text-[#071b2e] hover:bg-[#5EE3D8]'
                 : 'bg-[#102C46] text-white hover:bg-[#13A89E]'
             }`}
           >
@@ -227,7 +227,7 @@ export function Navbar() {
             onClick={() => setMobileOpen((v) => !v)}
             className={`inline-flex h-10 w-10 items-center justify-center rounded-xl cursor-pointer transition-colors ${
               darkMode
-                ? 'border border-[#fbeee3]/25 bg-[#150a05]/72 text-[#fbeee3]'
+                ? 'border border-[#fbeee3]/25 bg-[#071b2e]/74 text-[#fbeee3]'
                 : 'border border-[#102C46]/15 bg-white text-[#102C46]'
             }`}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
